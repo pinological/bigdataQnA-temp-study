@@ -43,21 +43,97 @@
   const LET = "ABCD";
 
   /* ---------- saved state ---------- */
-  const KEY = "st7082cem-course-v1";
-  let S;
-  try {
-    S = JSON.parse(localStorage.getItem(KEY)) || {};
-  } catch {
-    S = {};
-  }
-  S = Object.assign({ theme: "dark", q: {}, sessions: [], days: {}, mock: null }, S);
-  const save = () => {
+  // Each person signs in with a name (no password). Every profile has its own saved data in this browser.
+  const OLD = "st7082cem-course-v1"; // earlier single-user key, adopted by the first profile
+  const PKEY = "st7082cem-profiles-v1";
+  const UKEY = (id) => `st7082cem-p-${id}`;
+  const DEF = () => ({ theme: "dark", q: {}, sessions: [], days: {}, mock: null, visits: [] });
+  const jget = (k) => {
     try {
-      localStorage.setItem(KEY, JSON.stringify(S));
+      return JSON.parse(localStorage.getItem(k));
+    } catch {
+      return null;
+    }
+  };
+  let PF = jget(PKEY);
+  if (!PF || !Array.isArray(PF.users)) PF = { users: [], active: null };
+  let ME = null;
+  let S = DEF();
+  const savePF = () => {
+    try {
+      localStorage.setItem(PKEY, JSON.stringify(PF));
+    } catch {
+      /* storage blocked */
+    }
+  };
+  const save = () => {
+    if (!ME) return;
+    try {
+      localStorage.setItem(UKEY(ME.id), JSON.stringify(S));
     } catch {
       /* storage full or blocked: the course still works, progress is just not kept */
     }
   };
+  function signIn(id) {
+    ME = PF.users.find((u) => u.id === id);
+    S = Object.assign(DEF(), jget(UKEY(id)) || {});
+    if (!Array.isArray(S.visits)) S.visits = [];
+    S.visits.push({ t: Date.now() }); // a new session starts
+    S.visits = S.visits.slice(-100);
+    ME.last = Date.now();
+    PF.active = id;
+    savePF();
+    save();
+    document.cookie = `st7082_user=${id}; max-age=31536000; path=/; SameSite=Lax`;
+    document.body.classList.remove("login");
+    const b = document.getElementById("user");
+    b.hidden = false;
+    b.textContent = ME.name;
+    applyTheme();
+  }
+  function signOut() {
+    if (cleanup) cleanup();
+    cleanup = null;
+    save();
+    ME = null;
+    S = DEF();
+    PF.active = null;
+    savePF();
+    document.cookie = "st7082_user=; max-age=0; path=/";
+    document.getElementById("user").hidden = true;
+    applyTheme();
+    route();
+  }
+  function createUser(name) {
+    name = name.trim().replace(/\s+/g, " ").slice(0, 24);
+    if (!name) return;
+    const id = Math.random().toString(36).slice(2, 10);
+    PF.users.push({ id, name, created: Date.now(), last: Date.now() });
+    if (PF.users.length === 1 && jget(OLD)) {
+      localStorage.setItem(UKEY(id), localStorage.getItem(OLD)); // keep earlier progress
+      localStorage.removeItem(OLD);
+    }
+    savePF();
+    signIn(id);
+    route();
+  }
+  function viewLogin() {
+    document.body.classList.add("login");
+    const inp = h("input", { class: "input", type: "text", maxLength: 24, placeholder: "Your name", autocomplete: "off", "aria-label": "Your name" });
+    const form = h("form", { class: "stack", on: { submit: (e) => { e.preventDefault(); if (inp.value.trim()) createUser(inp.value); } } },
+      inp, h("button", { class: "btn primary", type: "submit" }, PF.users.length ? "Start as new person" : "Start studying"));
+    app.append(h("div", { class: "stack-lg" },
+      h("div", { class: "stack" }, h("p", { class: "eyebrow" }, "ST7082CEM"), h("h1", { class: "title" }, "Who is studying?"),
+        h("p", { class: "muted" }, "Pick your name or add a new one. There is no password. Your answers, mocks and streak are saved in this browser under your name.")),
+      PF.users.length > 0 && h("section", { class: "stack" }, h("h2", { class: "h2" }, "Continue as"),
+        PF.users.map((u) => h("button", { class: "btn", style: "justify-content:space-between", on: { click: () => { signIn(u.id); route(); } } },
+          h("b", {}, u.name), h("span", { class: "muted small" }, `last here ${new Date(u.last).toLocaleDateString()}`)))),
+      h("section", { class: "card stack" }, h("h2", { class: "h2" }, PF.users.length ? "New person" : "Your name"), form)));
+    inp.focus({ preventScroll: true });
+  }
+  document.getElementById("user").addEventListener("click", () => {
+    if (confirm(`Sign out ${ME ? ME.name : ""}? Your progress stays saved. You can sign back in or let someone else start.`)) signOut();
+  });
   function applyTheme() {
     document.documentElement.dataset.theme = S.theme;
     document.querySelector('meta[name="theme-color"]').content = S.theme === "dark" ? "#0b1220" : "#f6f2e8";
@@ -67,6 +143,7 @@
   }
   document.getElementById("theme").addEventListener("click", () => {
     S.theme = S.theme === "dark" ? "light" : "dark";
+    if (!ME) localStorage.setItem("st7082cem-theme", S.theme);
     save();
     applyTheme();
   });
@@ -150,6 +227,8 @@
   function route() {
     const r = (location.hash.replace(/^#\/?/, "") || "home").split("/")[0];
     setFocus(false);
+    if (!ME) return go(viewLogin);
+    document.body.classList.remove("login");
     document.querySelectorAll(".nav a").forEach((a) => (a.dataset.r === r ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
     if (r === "mock") return go(viewMock);
     if (r === "browse") return go(viewBrowse);
@@ -637,7 +716,7 @@
         hard.length > 0 && h("section", { class: "stack" }, h("h2", { class: "h2" }, "Questions you miss most"), hard.map((q) => qDetails(q, false))),
         h("section", { class: "card stack" },
           h("h2", { class: "h2" }, "Your data"),
-          h("p", { class: "muted small" }, "Progress is saved in this browser only. Export a backup to move it to another device."),
+          h("p", { class: "muted small" }, `Signed in as ${ME.name}. ${S.visits.length} session${S.visits.length === 1 ? "" : "s"} so far. Progress is saved in this browser only. Export a backup to move it to another device.`),
           h("div", { class: "row" },
             h("button", { class: "btn", on: { click: () => {
               const a = h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(S)], { type: "application/json" })), download: "st7082cem-progress.json" });
@@ -647,7 +726,7 @@
             } } }, "Export backup"),
             h("label", { class: "btn", htmlFor: "imp", tabIndex: 0, on: { keydown: (e) => e.key === "Enter" && e.target.click() } }, "Import backup"),
             file,
-            h("button", { class: "btn ghost", on: { click: () => { if (confirm("Delete all your progress on this device?")) { S = { theme: S.theme, q: {}, sessions: [], days: {}, mock: null }; save(); route(); } } } }, "Reset"),
+            h("button", { class: "btn ghost", on: { click: () => { if (confirm("Delete all your progress on this device?")) { S = Object.assign(DEF(), { theme: S.theme, visits: S.visits }); save(); route(); } } } }, "Reset"),
           ),
         ),
       ),
@@ -655,6 +734,8 @@
   }
 
   /* ---------- start ---------- */
+  S.theme = localStorage.getItem("st7082cem-theme") === "light" ? "light" : "dark";
+  if (PF.active && PF.users.some((u) => u.id === PF.active)) signIn(PF.active);
   applyTheme();
   route();
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => undefined);

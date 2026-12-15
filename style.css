@@ -140,3 +140,6 @@ table { border-collapse: collapse; width: 100%; font-size: 14px; } th, td { text
 .cdu b { display: block; font-family: var(--serif); font-size: 26px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--coral); }
 .cdu span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
 @media (max-width: 380px) { .cdu { min-width: 0; flex: 1; } }
+
+body.login .nav{display:none}
+#user[hidden]{display:none}

@@ -1,5 +1,5 @@
 // Offline cache: the whole course is a few small files. Bump VERSION when files change.
-const VERSION = "st7082-v1";
+const VERSION = "st7082-v2";
 const FILES = ["./", "index.html", "style.css", "app.js", "data.js", "icon.svg", "manifest.webmanifest"];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) =>
