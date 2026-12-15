@@ -134,3 +134,9 @@ table { border-collapse: collapse; width: 100%; font-size: 14px; } th, td { text
 @media (min-width: 760px) { .title { font-size: 34px; } main { padding-top: 34px; } .qtext { font-size: 21px; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @media print { .nav, .top, button { display: none !important; } body { background: #fff; color: #000; } }
+
+.cd { display: flex; gap: 10px; margin: 12px 0 8px; }
+.cdu { min-width: 62px; text-align: center; padding: 10px 6px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
+.cdu b { display: block; font-family: var(--serif); font-size: 26px; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--coral); }
+.cdu span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+@media (max-width: 380px) { .cdu { min-width: 0; flex: 1; } }

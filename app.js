@@ -187,6 +187,20 @@
     const todayIds = [...due.slice(0, 40), ...fresh.slice(0, Math.max(perDay, left <= 0 ? 0 : 5))];
     const examDate = new Date(C.exam + "T09:00:00").toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
+    // Live countdown to the start of exam day (00:00 on the exam date, local time). The exam start time is not in the question bank.
+    const [ey, em, ed] = C.exam.split("-").map(Number);
+    const examStart = new Date(ey, em - 1, ed).getTime();
+    const cd = h("div", { class: "cd", role: "timer", "aria-label": "Time left until the exam day" });
+    const tickCd = () => {
+      const ms = examStart - Date.now();
+      if (ms <= 0) { cd.replaceChildren(h("span", { class: "muted small" }, "Exam day. Good luck!")); return; }
+      const t = Math.floor(ms / 1000);
+      const parts = [[Math.floor(t / 86400), "days"], [Math.floor(t / 3600) % 24, "hours"], [Math.floor(t / 60) % 60, "min"], [t % 60, "sec"]];
+      cd.replaceChildren(...parts.map(([v, l]) => h("div", { class: "cdu" }, h("b", {}, String(v).padStart(2, "0")), h("span", {}, l))));
+    };
+    tickCd();
+    const cdIv = setInterval(tickCd, 1000);
+    cleanup = () => clearInterval(cdIv);
     const hero = h(
       "section",
       { class: "hero" },
@@ -197,7 +211,8 @@
           : left === 0
             ? h("div", { class: "count" }, h("b", { style: "font-size:44px" }, "Exam day"))
             : h("div", { class: "count" }, h("b", { style: "font-size:36px" }, "Exam date has passed")),
-        h("p", { class: "muted small" }, `Exam: ${examDate}`),
+        cd,
+        h("p", { class: "muted small" }, `Until ${examDate}`),
       ),
       h("div", { class: "card" },
         h("div", { class: "ringwrap" },
