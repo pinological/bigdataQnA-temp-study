@@ -91,49 +91,16 @@
     b.textContent = ME.name;
     applyTheme();
   }
-  function signOut() {
-    if (cleanup) cleanup();
-    cleanup = null;
-    save();
-    ME = null;
-    S = DEF();
-    PF.active = null;
-    savePF();
-    document.cookie = "st7082_user=; max-age=0; path=/";
-    document.getElementById("user").hidden = true;
-    applyTheme();
-    route();
-  }
   function createUser(name) {
-    name = name.trim().replace(/\s+/g, " ").slice(0, 24);
-    if (!name) return;
     const id = Math.random().toString(36).slice(2, 10);
     PF.users.push({ id, name, created: Date.now(), last: Date.now() });
+    PF.active = id;
     if (PF.users.length === 1 && jget(OLD)) {
       localStorage.setItem(UKEY(id), localStorage.getItem(OLD)); // keep earlier progress
       localStorage.removeItem(OLD);
     }
     savePF();
-    signIn(id);
-    route();
   }
-  function viewLogin() {
-    document.body.classList.add("login");
-    const inp = h("input", { class: "input", type: "text", maxLength: 24, placeholder: "Your name", autocomplete: "off", "aria-label": "Your name" });
-    const form = h("form", { class: "stack", on: { submit: (e) => { e.preventDefault(); if (inp.value.trim()) createUser(inp.value); } } },
-      inp, h("button", { class: "btn primary", type: "submit" }, PF.users.length ? "Start as new person" : "Start studying"));
-    app.append(h("div", { class: "stack-lg" },
-      h("div", { class: "stack" }, h("p", { class: "eyebrow" }, "ST7082CEM"), h("h1", { class: "title" }, "Who is studying?"),
-        h("p", { class: "muted" }, "Pick your name or add a new one. There is no password. Your answers, mocks and streak are saved in this browser under your name.")),
-      PF.users.length > 0 && h("section", { class: "stack" }, h("h2", { class: "h2" }, "Continue as"),
-        PF.users.map((u) => h("button", { class: "btn", style: "justify-content:space-between", on: { click: () => { signIn(u.id); route(); } } },
-          h("b", {}, u.name), h("span", { class: "muted small" }, `last here ${new Date(u.last).toLocaleDateString()}`)))),
-      h("section", { class: "card stack" }, h("h2", { class: "h2" }, PF.users.length ? "New person" : "Your name"), form)));
-    inp.focus({ preventScroll: true });
-  }
-  document.getElementById("user").addEventListener("click", () => {
-    if (confirm(`Sign out ${ME ? ME.name : ""}? Your progress stays saved. You can sign back in or let someone else start.`)) signOut();
-  });
   function applyTheme() {
     document.documentElement.dataset.theme = S.theme;
     document.querySelector('meta[name="theme-color"]').content = S.theme === "dark" ? "#0b1220" : "#f6f2e8";
@@ -143,9 +110,17 @@
   }
   document.getElementById("theme").addEventListener("click", () => {
     S.theme = S.theme === "dark" ? "light" : "dark";
-    if (!ME) localStorage.setItem("st7082cem-theme", S.theme);
+    localStorage.setItem("st7082cem-theme", S.theme);
     save();
     applyTheme();
+  });
+  document.getElementById("user").addEventListener("click", () => {
+    const n = prompt("Name for this learner (only shown on this device):", ME.name);
+    if (n && n.trim()) {
+      ME.name = n.trim().replace(/\s+/g, " ").slice(0, 24);
+      savePF();
+      document.getElementById("user").textContent = ME.name;
+    }
   });
 
   /* ---------- study data ---------- */
@@ -227,7 +202,6 @@
   function route() {
     const r = (location.hash.replace(/^#\/?/, "") || "home").split("/")[0];
     setFocus(false);
-    if (!ME) return go(viewLogin);
     document.body.classList.remove("login");
     document.querySelectorAll(".nav a").forEach((a) => (a.dataset.r === r ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
     if (r === "mock") return go(viewMock);
@@ -735,7 +709,8 @@
 
   /* ---------- start ---------- */
   S.theme = localStorage.getItem("st7082cem-theme") === "light" ? "light" : "dark";
-  if (PF.active && PF.users.some((u) => u.id === PF.active)) signIn(PF.active);
+  if (!(PF.active && PF.users.some((u) => u.id === PF.active))) createUser("Learner");
+  signIn(PF.active);
   applyTheme();
   route();
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => undefined);
