@@ -5,6 +5,10 @@
   const QS = C.qs;
   const BY = new Map(QS.map((q) => [q.n, q]));
   const SEC = new Map(C.sections.map((s) => [s.id, s]));
+  // High-probability picks (hp.js). If the file is missing the rest of the app still works.
+  const HP = window.HP || { top: [], more: [], all: [], why: {} };
+  const HPSET = new Set(HP.all);
+  const HPRANK = new Map(HP.all.map((n, i) => [n, i]));
   const app = document.getElementById("app");
 
   /* ---------- tiny helpers ---------- */
@@ -139,7 +143,27 @@
     S.days[t] = (S.days[t] || 0) + 1;
   }
   const dueList = () => QS.filter((q) => seen(q.n) && S.q[q.n].due <= TODAY()).sort((a, b) => S.q[a.n].box - S.q[b.n].box).map((q) => q.n);
-  const newList = () => QS.filter((q) => !seen(q.n)).map((q) => q.n);
+  // New questions: the high-probability ones come first, in rank order, then the rest.
+  const newList = () =>
+    QS.filter((q) => !seen(q.n))
+      .map((q) => q.n)
+      .sort((a, b) => (HPRANK.has(a) ? HPRANK.get(a) : 999 + a) - (HPRANK.has(b) ? HPRANK.get(b) : 999 + b));
+  function hpStats() {
+    let m = 0, sn = 0, r = 0, w = 0;
+    for (const n of HP.all) {
+      const x = S.q[n];
+      if (x) { r += x.r; w += x.w; if (x.r + x.w > 0) sn++; }
+      if (mastered(n)) m++;
+    }
+    return { total: HP.all.length, mastered: m, seen: sn, acc: pct(r, r + w) };
+  }
+  // Unseen first (in rank order), then the ones missed last time, then the rest.
+  function hpOrder(list = HP.all) {
+    const fresh = list.filter((n) => !seen(n));
+    const missed = list.filter((n) => seen(n) && S.q[n].last === "w");
+    const rest = list.filter((n) => seen(n) && S.q[n].last !== "w");
+    return [...fresh, ...shuffle(missed), ...shuffle(rest)];
+  }
   const weakList = () => QS.filter((q) => seen(q.n) && (S.q[q.n].last === "w" || pct(S.q[q.n].r, S.q[q.n].r + S.q[q.n].w) < 60)).map((q) => q.n);
   const flagList = () => QS.filter((q) => S.q[q.n] && S.q[q.n].flag).map((q) => q.n);
   const daysLeft = () => EXAM - TODAY();
@@ -204,6 +228,7 @@
     setFocus(false);
     document.body.classList.remove("login");
     document.querySelectorAll(".nav a").forEach((a) => (a.dataset.r === r ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+    if (r === "top") return go(viewTop);
     if (r === "mock") return go(viewMock);
     if (r === "browse") return go(viewBrowse);
     if (r === "stats") return go(viewStats);
@@ -330,7 +355,63 @@
         )
       : null;
 
-    app.append(h("div", { class: "stack-lg" }, hero, h("section", { class: "stack" }, h("h2", { class: "h2" }, "Topics"), grid), planBox));
+    app.append(h("div", { class: "stack-lg" }, hero, hpCard(true), h("section", { class: "stack" }, h("h2", { class: "h2" }, "Topics"), grid), planBox));
+  }
+
+  /* ---------- HIGH PROBABILITY ---------- */
+  function hpCard(link) {
+    if (!HP.all.length) return null;
+    const st = hpStats();
+    const weak = HP.all.filter((n) => seen(n) && (S.q[n].last === "w" || pct(S.q[n].r, S.q[n].r + S.q[n].w) < 60));
+    return h("section", { class: "card stack hpcard" },
+      h("div", { class: "row between" },
+        h("div", {},
+          h("h2", { class: "h2" }, "★ High probability"),
+          h("p", { class: "muted small" }, `${st.total} questions I rank as most likely to matter · ${st.mastered} mastered · ${st.seen} seen`),
+        ),
+        h("span", { class: "chip coral" }, "Top picks"),
+      ),
+      h("div", { class: "bar green" }, h("i", { style: `width:${pct(st.mastered, st.total)}%` })),
+      h("div", { class: "row" },
+        h("button", { class: "btn primary", on: { click: () => practice("Top 20 most likely", shuffle(HP.top)) } }, "Top 20"),
+        h("button", { class: "btn primary", on: { click: () => practice("High probability", hpOrder()) } }, `All ${st.total}`),
+        h("button", { class: "btn", disabled: weak.length === 0, on: { click: () => practice("High probability: weak", shuffle(weak)) } }, `Weak (${weak.length})`),
+      ),
+      link && h("a", { href: "#/top", class: "small", style: "color:var(--primary);font-weight:650" }, "See the list, why each one, and a mock exam →"),
+    );
+  }
+  function viewTop() {
+    const st = hpStats();
+    const row = (n) => {
+      const q = BY.get(n);
+      const d = qDetails(q, false);
+      d.append(h("div", { class: "note" }, h("small", {}, "Why it is likely"), HP.why[n] || ""));
+      return d;
+    };
+    const byTopic = C.sections.map((s) => ({ s, ids: HP.more.filter((n) => BY.get(n).s === s.id) })).filter((x) => x.ids.length);
+    app.append(
+      h("div", { class: "stack-lg" },
+        h("div", { class: "stack" },
+          h("p", { class: "eyebrow" }, "Study the likely ones first"),
+          h("h1", { class: "title" }, "★ High probability"),
+          h("p", { class: "muted" }, `${HP.all.length} questions chosen out of 200, because they test the ideas that matter most: the core definitions, the classic comparisons, the calculations you can be asked directly, and the tools every Big Data course covers.`),
+          h("div", { class: "warn" }, "This is my ranking, not inside information. Nobody outside the exam board knows the real paper. Use it to practise the best-value questions first, then keep going through the rest if you have time."),
+        ),
+        hpCard(false),
+        h("div", { class: "card stack" },
+          h("h2", { class: "h2" }, "Mock exam on these"),
+          h("p", { class: "muted small" }, "Timed, no hints, answers only at the end."),
+          h("div", { class: "row" },
+            h("button", { class: "btn coral", on: { click: () => startMock(HP.top.length, 25, HP.top) } }, `Top ${HP.top.length} · 25 min`),
+            h("button", { class: "btn coral", on: { click: () => startMock(HP.all.length, 60, HP.all) } }, `All ${HP.all.length} · 60 min`),
+          ),
+        ),
+        h("section", { class: "stack" }, h("h2", { class: "h2" }, `Top ${HP.top.length}, strongest first`), HP.top.map(row)),
+        h("section", { class: "stack" }, h("h2", { class: "h2" }, `The other ${HP.more.length}, by topic`),
+          byTopic.map((x) => h("div", { class: "stack" }, h("h3", { class: "muted small", style: "margin-top:6px" }, `${x.s.id}. ${x.s.title}`), x.ids.map(row)))),
+        h("p", { class: "muted small" }, `Your accuracy on these so far: ${st.seen ? st.acc + "%" : "not started"}.`),
+      ),
+    );
   }
   function sectionOrder(id) {
     const ids = QS.filter((q) => q.s === id).map((q) => q.n);
@@ -431,7 +512,7 @@
         flagBtn,
       ),
       h("div", { class: "card qcard" },
-        h("div", { class: "row" }, h("span", { class: "chip primary" }, `${SEC.get(q.s).title}`), h("span", { class: "chip" }, `Q${q.n}`)),
+        h("div", { class: "row" }, h("span", { class: "chip primary" }, `${SEC.get(q.s).title}`), h("span", { class: "chip" }, `Q${q.n}`), HPSET.has(q.n) && h("span", { class: "chip coral" }, "★ likely")),
         q.ctx && h("p", { class: "muted small" }, q.ctx),
         h("p", { class: "qtext" }, q.q),
         optsEl,
@@ -499,16 +580,20 @@
       ),
     );
   }
-  function startMock(n, minutes) {
-    // Take questions evenly from every topic, then mix them.
-    const per = Math.max(1, Math.round(n / C.sections.length));
+  function startMock(n, minutes, pool) {
     let ids = [];
-    for (const s of C.sections) ids.push(...shuffle(QS.filter((q) => q.s === s.id).map((q) => q.n)).slice(0, per));
-    ids = shuffle(ids).slice(0, n);
-    if (ids.length < n) ids.push(...shuffle(QS.map((q) => q.n).filter((x) => !ids.includes(x))).slice(0, n - ids.length));
+    if (pool) {
+      ids = shuffle(pool).slice(0, n); // a chosen set, for example the high-probability questions
+    } else {
+      // Take questions evenly from every topic, then mix them.
+      const per = Math.max(1, Math.round(n / C.sections.length));
+      for (const s of C.sections) ids.push(...shuffle(QS.filter((q) => q.s === s.id).map((q) => q.n)).slice(0, per));
+      ids = shuffle(ids).slice(0, n);
+      if (ids.length < n) ids.push(...shuffle(QS.map((q) => q.n).filter((x) => !ids.includes(x))).slice(0, n - ids.length));
+    }
     const orders = {};
     ids.forEach((x) => (orders[x] = order(BY.get(x))));
-    S.mock = { ids, orders, ans: {}, flags: {}, i: 0, start: Date.now(), endAt: Date.now() + minutes * 60000, minutes, done: false };
+    S.mock = { pool: !!pool, ids, orders, ans: {}, flags: {}, i: 0, start: Date.now(), endAt: Date.now() + minutes * 60000, minutes, done: false };
     save();
     mockRun(S.mock);
   }
@@ -614,7 +699,7 @@
   /* ---------- READ / BROWSE ---------- */
   function qDetails(q, open, picked) {
     const d = h("details", { class: "q" },
-      h("summary", {}, h("span", { class: "chip" }, `Q${q.n}`), h("span", {}, q.ctx ? q.ctx + " " + q.q : q.q)),
+      h("summary", {}, h("span", { class: "chip" }, `Q${q.n}`), HPSET.has(q.n) && h("span", { class: "chip coral" }, "★"), h("span", {}, q.ctx ? q.ctx + " " + q.q : q.q)),
       h("ul", { class: "ans" }, q.o.map((t, i) => h("li", { class: i === q.a ? "good" : "" }, `${LET[i]}. ${t}`, i === q.a ? " ✓" : "", picked === i && i !== q.a ? "  ← your answer" : ""))),
       q.why && h("div", { class: "note" }, h("small", {}, "Study note"), q.why),
       q.dispute && h("div", { class: "warn" }, `A second check disagrees with the answer key here: ${q.dispute}`),
@@ -628,10 +713,10 @@
     const list = h("div", { class: "stack" });
     const count = h("p", { class: "muted small" });
     const input = h("input", { class: "input", type: "search", placeholder: "Search a word, e.g. Spark, CAP, replica", "aria-label": "Search questions" });
-    const select = h("select", { class: "input", "aria-label": "Topic" }, h("option", { value: 0 }, "All topics"), C.sections.map((s) => h("option", { value: s.id }, `${s.id}. ${s.title}`)));
+    const select = h("select", { class: "input", "aria-label": "Topic" }, h("option", { value: 0 }, "All topics"), HP.all.length ? h("option", { value: -1 }, "★ High probability only") : null, C.sections.map((s) => h("option", { value: s.id }, `${s.id}. ${s.title}`)));
     function draw() {
       const t = text.trim().toLowerCase();
-      const rows = QS.filter((q) => (!sec || q.s === sec) && (!t || (q.q + " " + q.o.join(" ")).toLowerCase().includes(t) || `q${q.n}` === t || String(q.n) === t));
+      const rows = QS.filter((q) => (!sec || (sec === -1 ? HPSET.has(q.n) : q.s === sec)) && (!t || (q.q + " " + q.o.join(" ")).toLowerCase().includes(t) || `q${q.n}` === t || String(q.n) === t));
       count.textContent = `${rows.length} question${rows.length === 1 ? "" : "s"}`;
       list.replaceChildren(...rows.slice(0, 60).map((q) => qDetails(q, false)), rows.length > 60 ? h("p", { class: "muted small" }, "Showing the first 60. Search or pick a topic to narrow down.") : null);
     }

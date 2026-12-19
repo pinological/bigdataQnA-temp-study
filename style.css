@@ -143,3 +143,8 @@ table { border-collapse: collapse; width: 100%; font-size: 14px; } th, td { text
 
 body.login .nav{display:none}
 #user[hidden]{display:none}
+
+/* High probability */
+.hpcard { border-color: color-mix(in srgb, var(--coral) 45%, var(--line)); background: linear-gradient(160deg, color-mix(in srgb, var(--coral) 10%, var(--surface)), var(--surface)); }
+.nav a { min-width: 0; }
+details.q summary .chip { align-self: flex-start; }

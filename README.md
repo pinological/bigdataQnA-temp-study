@@ -27,3 +27,12 @@ Your progress is saved in your own browser only. Use Progress, then Export backu
 ## Files
 
 `index.html`, `style.css`, `app.js`, `data.js` (the questions), `sw.js` (offline cache), `manifest.webmanifest`, `icon.svg`.
+
+## High probability tab (added 19 Dec 2026)
+
+`hp.js` lists 57 of the 200 questions that I rank as most likely to matter: the 20 strongest ("Top 20") and 37 more. They are picked for core definitions, classic comparisons, direct calculations and the standard tools of each topic. This is an estimate, not inside information about the real paper.
+
+- Home has a "High probability" card: Top 20, All 57, Weak.
+- The "Top picks" tab shows every pick with a one-line reason, and two timed mock exams (Top 20 in 25 min, All 57 in 60 min).
+- New questions in "Today's session" now come from the high-probability list first.
+- Read mode can filter "High probability only". Picked questions carry a star.
